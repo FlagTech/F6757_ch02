@@ -11,3 +11,6 @@ wheels/
 
 # PDF files
 *.pdf
+
+# Web server upload/output cache
+cache/

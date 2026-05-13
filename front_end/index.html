@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF 浮水印工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ── theme tokens ── */
+  :root {
+    --accent:     #00dcff;
+    --bg:         #0a0e1a;
+    --card-bg:    rgba(255,255,255,0.04);
+    --border:     rgba(0,220,255,0.22);
+    --text:       #c8d8e8;
+    --label:      #7ab8cc;
+    --error:      #ff4d6a;
+    --btn-text:   #041018;
+    --glow:       rgba(0,220,255,0.65);
+    --grid-color: rgba(0,220,255,0.06);
+    --glow-center:rgba(0,180,255,0.08);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --accent:     #e8648c;
+      --bg:         #fff5f8;
+      --card-bg:    rgba(255,255,255,0.72);
+      --border:     rgba(232,100,140,0.30);
+      --text:       #3d1525;
+      --label:      #a0607a;
+      --error:      #c8284e;
+      --btn-text:   #fff;
+      --glow:       rgba(232,100,140,0.55);
+      --grid-color: rgba(255,130,160,0.09);
+      --glow-center:rgba(255,140,170,0.10);
+    }
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 80% 60% at 50% 40%, var(--glow-center) 0%, transparent 70%),
+      linear-gradient(var(--grid-color) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  /* particles overlay — dark = cyan dots, light = pink sakura dots */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  /* dark mode particles */
+  @media (prefers-color-scheme: dark), (prefers-color-scheme: no-preference) {
+    body::before {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Ccircle cx='80'  cy='120' r='1.5' fill='%2300dcff' opacity='.25'/%3E%3Ccircle cx='240' cy='60'  r='1'   fill='%2300dcff' opacity='.18'/%3E%3Ccircle cx='420' cy='200' r='2'   fill='%2300dcff' opacity='.15'/%3E%3Ccircle cx='540' cy='80'  r='1.2' fill='%2300dcff' opacity='.20'/%3E%3Ccircle cx='160' cy='340' r='1.8' fill='%2300dcff' opacity='.12'/%3E%3Ccircle cx='380' cy='480' r='1'   fill='%2300dcff' opacity='.22'/%3E%3Ccircle cx='510' cy='380' r='1.5' fill='%2300dcff' opacity='.16'/%3E%3Ccircle cx='60'  cy='500' r='2'   fill='%2300dcff' opacity='.10'/%3E%3Ccircle cx='310' cy='280' r='1'   fill='%2300dcff' opacity='.20'/%3E%3Ccircle cx='460' cy='560' r='1.4' fill='%2300dcff' opacity='.14'/%3E%3C/svg%3E");
+      background-size: 600px 600px;
+    }
+  }
+  /* spring / light mode particles — sakura pink circles */
+  @media (prefers-color-scheme: light) {
+    body::before {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Ccircle cx='80'  cy='120' r='4'   fill='%23ffb7c5' opacity='.55'/%3E%3Ccircle cx='240' cy='60'  r='2.5' fill='%23ffb7c5' opacity='.40'/%3E%3Ccircle cx='420' cy='200' r='5'   fill='%23f9a8c0' opacity='.35'/%3E%3Ccircle cx='540' cy='80'  r='3'   fill='%23ffb7c5' opacity='.45'/%3E%3Ccircle cx='160' cy='340' r='4.5' fill='%23ffc8d8' opacity='.30'/%3E%3Ccircle cx='380' cy='480' r='2.5' fill='%23ffb7c5' opacity='.50'/%3E%3Ccircle cx='510' cy='380' r='3.5' fill='%23f9a8c0' opacity='.38'/%3E%3Ccircle cx='60'  cy='500' r='5'   fill='%23ffb7c5' opacity='.25'/%3E%3Ccircle cx='310' cy='280' r='2'   fill='%23ffc8d8' opacity='.45'/%3E%3Ccircle cx='460' cy='560' r='3.5' fill='%23ffb7c5' opacity='.32'/%3E%3Ccircle cx='130' cy='450' r='4'   fill='%23f9a8c0' opacity='.28'/%3E%3Ccircle cx='350' cy='150' r='3'   fill='%23ffb7c5' opacity='.42'/%3E%3C/svg%3E");
+      background-size: 600px 600px;
+    }
+  }
+
+  /* ── card ── */
+  .card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 520px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 40px 44px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 0 40px rgba(0,0,0,0.12), 0 8px 32px rgba(0,0,0,0.18);
+  }
+
+  h1 {
+    font-size: 1.05rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    text-shadow: 0 0 10px var(--glow);
+    margin-bottom: 36px;
+    text-align: center;
+  }
+
+  /* ── form rows ── */
+  .row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 18px;
+    gap: 12px;
+  }
+
+  label {
+    flex: 0 0 148px;
+    text-align: right;
+    font-size: 0.82rem;
+    color: var(--label);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .field {
+    flex: 1;
+    background: rgba(0,0,0,0.18);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.9rem;
+    padding: 9px 13px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  @media (prefers-color-scheme: light) {
+    .field { background: rgba(255,255,255,0.55); }
+  }
+  .field:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 8px rgba(0,0,0,0.08), 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  .field:disabled { opacity: .38; cursor: not-allowed; }
+  .field.clickable { cursor: pointer; }
+  .field.clickable:hover:not(:disabled) {
+    border-color: var(--accent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  /* ── button area ── */
+  .btn-row {
+    margin-top: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding-left: 160px;
+    gap: 14px;
+  }
+
+  button {
+    background: var(--accent);
+    color: var(--btn-text);
+    border: none;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    padding: 10px 32px;
+    cursor: pointer;
+    transition: box-shadow .2s, transform .1s;
+  }
+  button:hover:not(:disabled) {
+    box-shadow: 0 0 16px var(--glow);
+    transform: translateY(-1px);
+  }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ── messages ── */
+  #status { font-size: .83rem; min-height: 1.2em; color: var(--label); }
+  #status.error { color: var(--error); }
+
+  #download-link {
+    display: none;
+    color: var(--accent);
+    font-size: .9rem;
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    padding-bottom: 1px;
+    transition: text-shadow .2s;
+  }
+  #download-link:hover { text-shadow: 0 0 8px var(--glow); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>PDF 浮水印工具</h1>
+
+  <input type="file" id="file-input" accept=".pdf" style="display:none">
+
+  <div class="row">
+    <label for="pdf-display">要加浮水印的 PDF：</label>
+    <input id="pdf-display" class="field clickable" readonly placeholder="點擊選取 PDF 檔案">
+  </div>
+
+  <div class="row">
+    <label for="output-name">輸出檔名：</label>
+    <input id="output-name" class="field" type="text" disabled placeholder="上傳 PDF 後自動填入">
+  </div>
+
+  <div class="row">
+    <label for="wm-text">浮水印文字：</label>
+    <input id="wm-text" class="field" type="text" value="Confidential">
+  </div>
+
+  <div class="btn-row">
+    <button id="start-btn">開始</button>
+    <span id="status"></span>
+    <a id="download-link" href="#">下載已加浮水印的 PDF</a>
+  </div>
+</div>
+
+<script>
+  const fileInput  = document.getElementById('file-input');
+  const pdfDisplay = document.getElementById('pdf-display');
+  const outputName = document.getElementById('output-name');
+  const wmText     = document.getElementById('wm-text');
+  const startBtn   = document.getElementById('start-btn');
+  const statusEl   = document.getElementById('status');
+  const dlLink     = document.getElementById('download-link');
+
+  let uploadId = null;
+
+  function setStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.className = isError ? 'error' : '';
+  }
+
+  pdfDisplay.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    pdfDisplay.value = file.name;
+    outputName.disabled = true;
+    dlLink.style.display = 'none';
+    uploadId = null;
+    setStatus('上傳中…');
+
+    const form = new FormData();
+    form.append('file', file);
+
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '上傳失敗');
+
+      uploadId = data.upload_id;
+      outputName.value = data.suggested_output;
+      outputName.disabled = false;
+      setStatus('PDF 上傳成功，可以開始加浮水印。');
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  });
+
+  startBtn.addEventListener('click', async () => {
+    if (!uploadId) { setStatus('請先上傳 PDF 檔案。', true); return; }
+
+    startBtn.disabled = true;
+    dlLink.style.display = 'none';
+    setStatus('處理中…');
+
+    try {
+      const res = await fetch('/api/watermark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          upload_id: uploadId,
+          output_name: outputName.value.trim() || 'output_wm',
+          watermark_text: wmText.value.trim() || 'Confidential',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '處理失敗');
+
+      // append timestamp to bust browser cache (same URL, different content on re-run)
+      dlLink.href = data.download_url + '?t=' + Date.now();
+      dlLink.style.display = 'inline';
+      setStatus('完成！');
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      startBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
